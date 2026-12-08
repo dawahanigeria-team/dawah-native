@@ -1,4 +1,8 @@
-import { DownloadAuthRequiredError, DownloadLimitReachedError } from '../api/downloads.api';
+import {
+  DownloadAuthRequiredError,
+  DownloadLimitReachedError,
+  DownloadRateLimitedError,
+} from '../api/downloads.api';
 import {
   DownloadCreationFailedError,
   DownloadFailedError,
@@ -9,6 +13,7 @@ import {
 jest.mock('../api/downloads.api', () => ({
   DownloadAuthRequiredError: class DownloadAuthRequiredError extends Error {},
   DownloadLimitReachedError: class DownloadLimitReachedError extends Error {},
+  DownloadRateLimitedError: class DownloadRateLimitedError extends Error {},
 }));
 
 /**
@@ -28,6 +33,7 @@ describe('shouldReportDownloadFailure', () => {
     expect(shouldReportDownloadFailure(new DownloadLimitReachedError('No downloads left', 5, 5))).toBe(
       false,
     );
+    expect(shouldReportDownloadFailure(new DownloadRateLimitedError('10 an hour', 60))).toBe(false);
   });
 
   test('stays quiet when creation already reported the real cause', () => {

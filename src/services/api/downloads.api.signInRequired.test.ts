@@ -3,6 +3,7 @@ import {
   downloadsApi,
   DownloadAuthRequiredError,
   DownloadLimitReachedError,
+  DownloadRateLimitedError,
 } from './downloads.api';
 
 jest.mock('./base.api', () => ({
@@ -113,4 +114,28 @@ test('a TOKEN_EXPIRED whose refresh was rejected still is one', async () => {
   await expect(downloadsApi.incrementDownloadCounter('1234')).rejects.toBeInstanceOf(
     DownloadAuthRequiredError,
   );
+});
+
+/**
+ * download_api.php also caps each user at 10 downloads an hour, answered with
+ * a 429 that carries no `code`, only `retry_after`. The queue needs that as its
+ * own refusal so it can wait out the hour instead of failing every item.
+ */
+test('the hourly limit becomes a rate-limit refusal carrying the wait', async () => {
+  mockPost.mockRejectedValue({
+    status: 429,
+    data: {
+      status: 'error',
+      message: 'Download limit reached (max 10 downloads per hour). Please try again later.',
+      retry_after: 1712,
+    },
+  });
+
+  const error = await downloadsApi.incrementDownloadCounter('1234').catch((e: unknown) => e);
+
+  expect(error).toBeInstanceOf(DownloadRateLimitedError);
+  expect((error as DownloadRateLimitedError).message).toBe(
+    'Download limit reached (max 10 downloads per hour). Please try again later.',
+  );
+  expect((error as DownloadRateLimitedError).retryAfterSeconds).toBe(1712);
 });
