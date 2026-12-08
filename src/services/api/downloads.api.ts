@@ -53,6 +53,19 @@ export class DownloadLimitReachedError extends Error {
   }
 }
 
+/** Thrown when the caller has used the server's 10-downloads-an-hour allowance. */
+export class DownloadRateLimitedError extends Error {
+  readonly code = 'DOWNLOAD_RATE_LIMITED';
+
+  constructor(
+    message: string,
+    readonly retryAfterSeconds: number,
+  ) {
+    super(message);
+    this.name = 'DownloadRateLimitedError';
+  }
+}
+
 class DownloadsApiService {
   /**
    * Increment download counter and get MP3 metadata
@@ -93,6 +106,12 @@ class DownloadsApiService {
           payload.message ?? 'Free download limit reached for this month.',
           Number(payload.download_count ?? 0),
           Number(payload.free_download_limit ?? 0),
+        );
+      }
+      if (error?.status === 429) {
+        throw new DownloadRateLimitedError(
+          payload?.message ?? 'Too many downloads. Please try again later.',
+          Math.max(1, Number(payload?.retry_after) || 60),
         );
       }
       console.error('❌ Download API failed for lecid:', lecid);

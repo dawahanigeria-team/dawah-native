@@ -71,7 +71,7 @@ const queued = (id: string, addedAt: number): QueuedDownload => ({
   priority: 0,
 });
 
-var mockStoredQueue: string | null = JSON.stringify([queued('a', 1), queued('b', 2), queued('c', 3)]);
+const mockStoredQueue: string | null = JSON.stringify([queued('a', 1), queued('b', 2), queued('c', 3)]);
 
 const settle = async () => {
   for (let i = 0; i < 40; i++) await Promise.resolve();

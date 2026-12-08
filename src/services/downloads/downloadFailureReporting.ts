@@ -1,4 +1,8 @@
-import { DownloadAuthRequiredError, DownloadLimitReachedError } from '../api/downloads.api';
+import {
+  DownloadAuthRequiredError,
+  DownloadLimitReachedError,
+  DownloadRateLimitedError,
+} from '../api/downloads.api';
 
 /**
  * A download failure whose cause is already understood at the point it is
@@ -37,6 +41,7 @@ export class DownloadCreationFailedError extends Error {
 export const shouldReportDownloadFailure = (error: unknown): boolean => (
   !(error instanceof DownloadAuthRequiredError) &&
   !(error instanceof DownloadLimitReachedError) &&
+  !(error instanceof DownloadRateLimitedError) &&
   !(error instanceof DownloadCreationFailedError)
 );
 
