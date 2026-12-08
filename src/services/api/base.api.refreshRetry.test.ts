@@ -72,6 +72,16 @@ describe('shouldCaptureApiHttpError', () => {
     ).toBe(false);
   });
 
+  test('suppresses rate-limit refusals, which the server meant to send', () => {
+    expect(
+      shouldCaptureApiHttpError(
+        429,
+        { message: 'Download limit reached (max 10 downloads per hour). Please try again later.' },
+        true,
+      ),
+    ).toBe(false);
+  });
+
   test('captures other API errors', () => {
     expect(shouldCaptureApiHttpError(500, { message: 'Server error' }, false)).toBe(true);
     expect(shouldCaptureApiHttpError(401, { message: 'Token expired' }, false)).toBe(true);

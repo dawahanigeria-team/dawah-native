@@ -20,6 +20,7 @@ import {
   downloadsApi,
   DownloadAuthRequiredError,
   DownloadLimitReachedError,
+  DownloadRateLimitedError,
 } from "./api/downloads.api";
 import {
   addSentryBreadcrumb,
@@ -40,7 +41,8 @@ import {
 export function isExpectedDownloadRefusal(error: unknown): boolean {
   return (
     error instanceof DownloadAuthRequiredError ||
-    error instanceof DownloadLimitReachedError
+    error instanceof DownloadLimitReachedError ||
+    error instanceof DownloadRateLimitedError
   );
 }
 

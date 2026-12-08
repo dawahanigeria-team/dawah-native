@@ -8,6 +8,7 @@ import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
 import type { Episode } from '../../types/types';
 import { addSentryBreadcrumb, captureSentryException } from '../config/sentry.config';
 import { DownloadProgress, downloadsService, ResumableDownload } from '../downloads.service';
+import { DownloadRateLimitedError } from '../api/downloads.api';
 import {
   DownloadCreationFailedError,
   downloadFailureContext,
@@ -68,6 +69,7 @@ class DownloadQueueService {
   private unsubscribeAuth: (() => void) | null = null;
   /** Resolves once the persisted queue has been read back from storage. */
   private hydrated: Promise<void> = Promise.resolve();
+  private rateLimitResumeTimer: ReturnType<typeof setTimeout> | null = null;
 
   private constructor() {
     logger.debug('Download Queue Service initialized');
@@ -124,6 +126,10 @@ class DownloadQueueService {
     if (this.unsubscribeAuth) {
       this.unsubscribeAuth();
       this.unsubscribeAuth = null;
+    }
+    if (this.rateLimitResumeTimer) {
+      clearTimeout(this.rateLimitResumeTimer);
+      this.rateLimitResumeTimer = null;
     }
     this.listeners = [];
   }
@@ -250,6 +256,11 @@ class DownloadQueueService {
         return;
       }
 
+      if (this.rateLimitResumeTimer) {
+        logger.debug('Hourly download limit reached, holding queued downloads.');
+        return;
+      }
+
       const netState = await NetInfo.fetch();
       const isConnected = netState.isConnected;
       const isWifi = netState.type === 'wifi';
@@ -271,7 +282,7 @@ class DownloadQueueService {
         .sort((a, b) => b.priority - a.priority);
 
       for (const download of queued) {
-        if (this.activeDownloads.size >= this.config.maxConcurrent) break;
+        if (this.activeDownloads.size >= this.config.maxConcurrent || this.rateLimitResumeTimer) break;
         await this.startDownload(download.id);
       }
     } finally {
@@ -335,6 +346,11 @@ class DownloadQueueService {
       this.activeDownloads.delete(downloadId);
       this.speedTrackers.delete(downloadId);
 
+      if (error instanceof DownloadRateLimitedError) {
+        await this.holdForRateLimit(download, error);
+        return;
+      }
+
       if (this.queue.has(downloadId)) {
         download.status = DownloadStatus.FAILED;
         download.error = error.message;
@@ -354,6 +370,28 @@ class DownloadQueueService {
 
       await this.processQueue();
     }
+  }
+
+  /**
+   * The server allows 10 downloads an hour. Carrying on would spend one
+   * request per remaining item just to be refused, and fail each of them, so
+   * the item goes back in line and the whole queue waits out the limit.
+   */
+  private async holdForRateLimit(download: QueuedDownload, error: DownloadRateLimitedError): Promise<void> {
+    if (this.queue.has(download.id)) {
+      download.status = DownloadStatus.QUEUED;
+      download.error = error.message;
+      await this.saveQueue();
+      this.notify();
+    }
+    addSentryBreadcrumb('Download queue held for hourly limit', 'download', {
+      retryAfterSeconds: error.retryAfterSeconds,
+    });
+    if (this.rateLimitResumeTimer) clearTimeout(this.rateLimitResumeTimer);
+    this.rateLimitResumeTimer = setTimeout(() => {
+      this.rateLimitResumeTimer = null;
+      if (this.config.autoStart) this.processQueue();
+    }, error.retryAfterSeconds * 1000);
   }
 
   private updateProgress(downloadId: string, progress: DownloadProgress): void {

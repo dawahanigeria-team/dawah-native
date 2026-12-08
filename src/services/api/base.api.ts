@@ -145,6 +145,8 @@ export const shouldCaptureApiHttpError = (
   // Likewise a premium-only feature: the lecturer and reciter screens answer it
   // with the upgrade prompt.
   if (statusCode === 403 && errorData?.code === 'FEATURE_NOT_AVAILABLE') return false;
+  // A rate limit is the server working as designed; callers handle the wait.
+  if (statusCode === 429) return false;
   const errorText = getApiErrorText(errorData);
   // A wrong password or a duplicate signup is the user's situation, not a
   // defect, whatever else is going on with the session.
