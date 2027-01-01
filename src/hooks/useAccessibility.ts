@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { AccessibilityChangeEventName, AccessibilityInfo, Platform } from "react-native";
+import { AccessibilityInfo, Platform } from "react-native";
 
 export const useAccessibility = () => {
   const announceForAccessibility = useCallback((message: string) => {
@@ -19,7 +19,7 @@ export const useAccessibility = () => {
   }, []);
 
   const addEventListener = useCallback(
-    (event: AccessibilityChangeEventName, handler: (enabled: boolean) => void) => {
+    (event: 'screenReaderChanged' | 'reduceMotionChanged' | 'boldTextChanged', handler: (enabled: boolean) => void) => {
       return AccessibilityInfo.addEventListener(event, handler);
     },
     []

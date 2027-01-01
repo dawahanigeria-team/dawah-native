@@ -113,7 +113,7 @@ export default function TabLayout() {
             <Ionicons
               name={focused ? "home" : "home-outline"}
               size={focused ? 26 : 24}
-              color={color}
+              color={color as string}
             />
           ),
         }}
@@ -129,7 +129,7 @@ export default function TabLayout() {
             <Ionicons
               name={focused ? "compass" : "compass-outline"}
               size={focused ? 26 : 24}
-              color={color}
+              color={color as string}
             />
           ),
         }}
@@ -145,7 +145,7 @@ export default function TabLayout() {
             <Ionicons
               name={focused ? "library" : "library-outline"}
               size={focused ? 26 : 24}
-              color={color}
+              color={color as string}
             />
           ),
         }}

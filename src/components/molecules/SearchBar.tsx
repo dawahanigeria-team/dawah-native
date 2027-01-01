@@ -1,5 +1,5 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from "react";
-import { TextInput, View, ViewStyle } from "react-native";
+import { TextInput, type TextInputInstance, View, ViewStyle } from "react-native";
 import { BorderRadius, designTokens } from "../../theme/designTokens";
 import { useTheme } from "../../hooks/useTheme";
 import { Icon } from "../atoms/Icon";
@@ -39,7 +39,7 @@ export const SearchBar: React.FC<SearchBarProps> = memo(
   }) => {
     const { colors } = useTheme();
     const [internalValue, setInternalValue] = useState(value || "");
-    const inputRef = useRef<TextInput>(null);
+    const inputRef = useRef<TextInputInstance>(null);
 
     const isControlled = value !== undefined;
     const currentValue = isControlled ? value : internalValue;

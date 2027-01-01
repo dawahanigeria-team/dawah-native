@@ -413,13 +413,13 @@ export default function PremiumScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isLoading}
-            onRefresh={() =>
-              refreshPremiumFeatures().catch((error) => {
+            onRefresh={() => {
+              void refreshPremiumFeatures().catch((error) => {
                 addSentryBreadcrumb("Premium features refresh failed", "premium", {
                   message: (error as { message?: string })?.message,
                 });
-              })
-            }
+              });
+            }}
             tintColor={colors.brand.primary}
           />
         }

@@ -264,7 +264,7 @@ export const useAnnouncements = (userIdParam?: string): UseAnnouncementsResult =
  */
 export const useUnreadAnnouncementsCount = (userIdParam?: string): number => {
   const [count, setCount] = useState(0);
-  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+  const appStateRef = useRef<AppStateStatus>((AppState.currentState ?? "unknown") as AppStateStatus);
   
   // Get authenticated user from auth store
   const { user: authUser } = useAuthStore();

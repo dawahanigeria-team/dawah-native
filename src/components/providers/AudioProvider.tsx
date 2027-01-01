@@ -156,7 +156,7 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
     at: 0,
     episodeId: null,
   })
-  const appStateRef = useRef<AppStateStatus>(AppState.currentState)
+  const appStateRef = useRef<AppStateStatus>((AppState.currentState ?? "unknown") as AppStateStatus)
   const audioControlsRef = useRef<ReturnType<typeof useAudioPlayback> | null>(null)
   const playbackErrorEvents = useMemo(() => [Event.PlaybackError], [])
   const activeTrackEvents = useMemo(() => [Event.PlaybackActiveTrackChanged], [])
