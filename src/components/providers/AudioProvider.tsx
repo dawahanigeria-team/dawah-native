@@ -627,7 +627,10 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
   useEffect(() => {
     const subscription = saveResumePositionOnPause((trackId, position) => {
       const state = playerStore.get()
-      if (String(state.currentEpisode?.id) === trackId) persistQueueSnapshot({ ...state, progress: position })
+      if (String(state.currentEpisode?.id) !== trackId) return
+      const nextState = { ...state, progress: position }
+      playerStore.set(nextState)
+      persistQueueSnapshot(nextState)
     })
     return () => subscription.remove()
   }, [])
