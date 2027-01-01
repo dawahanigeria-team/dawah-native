@@ -464,3 +464,31 @@ describe('source failures before any audio plays', () => {
 })
 
 afterAll(() => releasePlayer())
+
+test('a resumed lecture reports its saved position while it is still loading', async () => {
+  await TrackPlayer.reset()
+  const player = jest.requireMock('expo-audio').__player
+  const positions: number[] = []
+  const onTrackChanged = jest.fn()
+  const progressSub = TrackPlayer.addEventListener(Event.PlaybackProgressUpdated, (payload) => {
+    positions.push((payload as { position: number }).position)
+  })
+  const trackSub = TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, onTrackChanged)
+  await TrackPlayer.add({ id: 'long', url: 'https://example.com/long.mp3', title: 'Long' }, { activate: false })
+
+  await TrackPlayer.skip(0, 258)
+  player.currentTime = 0
+  player.emitStatus({ isLoaded: false, isBuffering: true, currentTime: 0 })
+
+  expect(onTrackChanged).toHaveBeenCalledWith(expect.objectContaining({ index: 0, position: 258 }))
+  expect(positions.at(-1)).toBe(258)
+  expect((await TrackPlayer.getProgress()).position).toBe(258)
+  expect(await TrackPlayer.getPosition()).toBe(258)
+
+  await TrackPlayer.skip(0)
+  player.emitStatus({ isLoaded: false, isBuffering: true, currentTime: 0 })
+  expect((await TrackPlayer.getProgress()).position).toBe(0)
+
+  progressSub.remove()
+  trackSub.remove()
+})
