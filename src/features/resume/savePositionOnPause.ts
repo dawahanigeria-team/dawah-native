@@ -16,6 +16,7 @@ export const saveResumePositionOnPause = (
       try {
         const track = await TrackPlayer.getActiveTrack();
         const { position } = await TrackPlayer.getProgress();
+        // A track that has loaded but not started also reports paused at 0.
         if (!track || position <= 0) return;
         saveSession(String(track.id), position);
         await historyService.updateProgress(String(track.id), position);
