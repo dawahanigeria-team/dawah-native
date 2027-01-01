@@ -26,6 +26,10 @@ const TRANSIENT_NETWORK_ERROR_PATTERNS: RegExp[] = [
   /\bunexpected end of stream\b/i,
   /\bbroken pipe\b/i,
   /\beconn(?:aborted|reset|refused)\b/i,
+  /\bnetwork is unreachable\b/i,
+  /\bno route to host\b/i,
+  /\brequired settings preface not received\b/i,
+  /\bstream was reset\b/i,
 ];
 
 const normalizeText = (value?: string | null): string => {

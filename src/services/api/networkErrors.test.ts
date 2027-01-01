@@ -22,6 +22,12 @@ describe('networkErrors', () => {
     expect(isTransientNetworkErrorText('Download failed')).toBe(true);
     expect(isTransientNetworkErrorText('Unable to resolve host backend.dawahbox.com')).toBe(true);
     expect(isTransientNetworkErrorText('The network connection was lost.')).toBe(true);
+    expect(
+      isTransientNetworkErrorText('fetch failed: java.net.SocketException: Network is unreachable'),
+    ).toBe(true);
+    expect(
+      isTransientNetworkErrorText('fetch failed: java.io.IOException: Required SETTINGS preface not received'),
+    ).toBe(true);
   });
 
   test('does not classify cancellation as transient network error', () => {

@@ -219,7 +219,9 @@ class AlbumsApiService {
       const lecturesArray = Array.isArray(response) ? response : (Array.isArray(response.data) ? response.data : []);
 
       if (lecturesArray.length === 0) {
-        throw new ApiError('No tracks found in album', 404);
+        const emptyAlbum = new ApiError('This album has no lectures yet.', 404);
+        emptyAlbum.isExpectedRefusal = true;
+        throw emptyAlbum;
       }
 
       // Extract album info from first lecture (all have same album info)

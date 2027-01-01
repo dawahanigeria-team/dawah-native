@@ -131,6 +131,8 @@ const PLAYBACK_RECOVERY_INTERVAL_MS = 3000;
 const PLAYBACK_SOURCE_CHECK_TIMEOUT_MS = 10000;
 const HTTP_URL_REGEX = /^https?:\/\//i;
 const AUDIO_SOURCE_UNAVAILABLE_MESSAGE = 'Audio source unavailable';
+// AudioProvider files the native error with its cause, so this one is not reported again.
+const PLAYER_ERROR_ALREADY_REPORTED_MESSAGE = 'Audio playback error';
 const AUDIO_SOURCE_UNAVAILABLE_USER_MESSAGE = 'This audio file is currently unavailable. Please try another lecture.';
 
 const resolvePlaybackUri = (episode: Episode): string => {
@@ -232,7 +234,7 @@ const waitForPlaybackReady = async (timeoutMs: number, requestId?: number) => {
       }
     }
     if (state === State.Error) {
-      throw new Error('Audio playback error');
+      throw new Error(PLAYER_ERROR_ALREADY_REPORTED_MESSAGE);
     }
 
     const now = Date.now();
@@ -324,10 +326,6 @@ const playEpisode = async (episode: Episode, options: { startAt?: number } = {})
       episodeId: episode.id,
       title: episode.title,
     });
-    captureSentryException(
-      new Error('Audio controls not initialized'),
-      { episodeId: episode.id, title: episode.title }
-    );
     return;
   }
 
@@ -467,10 +465,6 @@ const playEpisode = async (episode: Episode, options: { startAt?: number } = {})
         episodeId: episode.id,
         title: episode.title,
       });
-      captureSentryException(
-        new Error('No audio URL provided for episode'),
-        { episodeId: episode.id, title: episode.title }
-      );
     }
   } catch (error) {
     if (requestId !== currentPlayRequestId) return;
@@ -480,13 +474,14 @@ const playEpisode = async (episode: Episode, options: { startAt?: number } = {})
     const isTimeout = message.toLowerCase().includes('timeout');
     const isSourceUnavailable = message === AUDIO_SOURCE_UNAVAILABLE_MESSAGE;
 
-    // Both have their own on-screen message below. logger.error would still
-    // file them in Sentry, which the isTimeout guard further down means to avoid.
-    if (isSourceUnavailable || isTimeout) {
+    // logger.error files the failure in Sentry; these are expected or already filed.
+    if (isSourceUnavailable || isTimeout || message === PLAYER_ERROR_ALREADY_REPORTED_MESSAGE) {
       logger.warn(
         isSourceUnavailable
           ? 'PlayerStore: Audio source unavailable'
-          : 'PlayerStore: Audio took too long to start',
+          : isTimeout
+            ? 'PlayerStore: Audio took too long to start'
+            : 'PlayerStore: Audio source failed',
         {
           episodeId: episode.id,
           title: episode.title,
@@ -498,6 +493,7 @@ const playEpisode = async (episode: Episode, options: { startAt?: number } = {})
         episodeId: episode.id,
         title: episode.title,
         audioUrl: episode.audioUrl,
+        errorType: 'playback_failed',
       });
     }
 
@@ -517,16 +513,6 @@ const playEpisode = async (episode: Episode, options: { startAt?: number } = {})
     }
     if (isSourceUnavailable) {
       errorMessage = AUDIO_SOURCE_UNAVAILABLE_USER_MESSAGE;
-    }
-
-    if (!isTimeout && !isSourceUnavailable) {
-      captureSentryException(err, {
-        episodeId: episode.id,
-        title: episode.title,
-        audioUrl: episode.audioUrl,
-        errorType: 'playback_failed',
-        errorMessage: message,
-      });
     }
 
     playerStore.set({
@@ -767,6 +753,7 @@ const playQueue = async (
       isShuffled: shuffle,
       isPlaying: true,
       isLoading: false,
+      errorMessage: null,
       progress: startAt,
     };
     setAndPersistPlayerState(nextState);
@@ -777,14 +764,16 @@ const playQueue = async (
     const isSourceUnavailable = message === AUDIO_SOURCE_UNAVAILABLE_MESSAGE;
     const isTimeout = message.toLowerCase().includes('timeout');
 
-    if (isSourceUnavailable || isTimeout) {
+    if (isSourceUnavailable || isTimeout || message === PLAYER_ERROR_ALREADY_REPORTED_MESSAGE) {
       logger.warn('PlayerStore: Queue could not start playback', {
         reason: message,
         episodeCount: episodes.length,
       });
     } else {
-      logger.error('Failed to play queue', error as Error);
-      captureSentryException(error as Error, { action: 'playQueue', episodeCount: episodes.length });
+      logger.error('Failed to play queue', error as Error, {
+        action: 'playQueue',
+        episodeCount: episodes.length,
+      });
     }
     setAndPersistPlayerState({
       ...playerStore.get(),
@@ -797,12 +786,30 @@ const playQueue = async (
   }
 };
 
+/** Pick up where the failure happened, keeping the rest of the queue. */
+const retryAfterError = async (failed: PlayerState & { currentEpisode: Episode }) => {
+  const startAt = failed.progress > 0 ? failed.progress : 0;
+  if (failed.queue.length <= 1) {
+    await playEpisode(failed.currentEpisode, { startAt });
+    return;
+  }
+
+  playerStore.set({ ...failed, isLoading: true, errorMessage: null });
+  await playQueue(failed.queue, failed.currentQueueIndex, false, { startAt });
+
+  const current = playerStore.get();
+  if (!current.errorMessage && failed.isShuffled && current.currentEpisode?.id === failed.currentEpisode.id) {
+    setAndPersistPlayerState({ isShuffled: true, originalQueue: failed.originalQueue });
+    persistQueueSnapshot(playerStore.get());
+  }
+};
+
 const togglePlayPause = async () => {
   try {
     const currentState = playerStore.get();
     if (!currentState.currentEpisode) return;
     if (currentState.errorMessage) {
-      await playEpisode(currentState.currentEpisode);
+      await retryAfterError({ ...currentState, currentEpisode: currentState.currentEpisode });
       return;
     }
 

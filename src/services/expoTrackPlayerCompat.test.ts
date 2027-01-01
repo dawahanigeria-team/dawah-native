@@ -348,7 +348,10 @@ describe('mid-stream source failures', () => {
     player.emitStatus({ error: 'Source error', isLoaded: false, isBuffering: true })
     await jest.advanceTimersByTimeAsync(60_000)
 
-    expect(player.replace).toHaveBeenCalledTimes(3)
+    expect(onError).not.toHaveBeenCalled()
+    await jest.advanceTimersByTimeAsync(10_000)
+
+    expect(player.replace).toHaveBeenCalledTimes(5)
     expect(onError).toHaveBeenCalledTimes(1)
     expect(await TrackPlayer.getPlaybackState()).toEqual({ state: State.Error })
     sub.remove()
@@ -365,6 +368,84 @@ describe('mid-stream source failures', () => {
 
     expect(player.replace).not.toHaveBeenCalled()
     expect(await TrackPlayer.getPlaybackState()).toEqual({ state: State.Paused })
+  })
+})
+
+describe('source failures before any audio plays', () => {
+  const originalReplace = jest.requireMock('expo-audio').__player.replace.getMockImplementation()
+
+  const startButFail = async (url: string, seekTo?: number) => {
+    await TrackPlayer.reset()
+    const player = jest.requireMock('expo-audio').__player
+    player.play.mockImplementationOnce(() => undefined)
+    player.replace.mockClear()
+    player.seekTo.mockClear()
+    await TrackPlayer.add({ id: 'start', url, title: 'Start' })
+    if (seekTo) await TrackPlayer.seekTo(seekTo)
+    await TrackPlayer.play()
+    player.replace.mockClear()
+    player.seekTo.mockClear()
+    return player
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+    jest.requireMock('expo-audio').__player.replace.mockImplementation(originalReplace)
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  test('retry quietly when the first request drops', async () => {
+    const player = await startButFail('https://example.com/start.mp3')
+    const onError = jest.fn()
+    const sub = TrackPlayer.addEventListener(Event.PlaybackError, onError)
+
+    player.emitStatus({ error: 'Source error', isLoaded: false })
+    await jest.advanceTimersByTimeAsync(1000)
+
+    expect(player.replace).toHaveBeenCalledWith('https://example.com/start.mp3')
+    expect(await TrackPlayer.getPlaybackState()).toEqual({ state: State.Playing })
+    expect(onError).not.toHaveBeenCalled()
+    sub.remove()
+  })
+
+  test('keep the saved position the lecture was meant to resume from', async () => {
+    const player = await startButFail('https://example.com/start.mp3', 640)
+
+    player.emitStatus({ error: null, isLoaded: false, isBuffering: true, currentTime: 0 })
+    player.emitStatus({ error: 'Source error', isLoaded: false, currentTime: 0 })
+    await jest.advanceTimersByTimeAsync(1000)
+
+    expect(player.seekTo).toHaveBeenCalledWith(640)
+  })
+
+  test('tell the listener within seconds when the file really is broken', async () => {
+    const player = await startButFail('https://example.com/broken.mp3')
+    const onError = jest.fn()
+    const sub = TrackPlayer.addEventListener(Event.PlaybackError, onError)
+    player.replace.mockImplementation(() => {
+      player.emitStatus({ error: 'Source error', isLoaded: false })
+    })
+
+    player.emitStatus({ error: 'Source error', isLoaded: false })
+    await jest.advanceTimersByTimeAsync(5000)
+
+    expect(player.replace).toHaveBeenCalledTimes(2)
+    expect(onError).toHaveBeenCalledTimes(1)
+    sub.remove()
+  })
+
+  test('do not retry a downloaded file, which no network change can fix', async () => {
+    const player = await startButFail('file:///downloads/start.mp3')
+    const onError = jest.fn()
+    const sub = TrackPlayer.addEventListener(Event.PlaybackError, onError)
+
+    player.emitStatus({ error: 'Source error', isLoaded: false })
+
+    expect(onError).toHaveBeenCalledTimes(1)
+    sub.remove()
   })
 })
 

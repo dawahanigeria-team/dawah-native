@@ -73,3 +73,13 @@ test('a rejected retry settles and a later request can succeed', async () => {
   await expect(apiClient.get('/retry-error', undefined, { useCache: false })).rejects.toThrow('Server error');
   await expect(apiClient.get('/retry-error', undefined, { useCache: false })).resolves.toMatchObject({ data: { lectures: [3] } });
 });
+
+test('a gateway error page is never shown to the user as the message', async () => {
+  (global.fetch as jest.Mock).mockResolvedValue({
+    ok: false, status: 502, headers: new Headers(), text: async () => '<html><title>502 Bad Gateway</title></html>',
+  });
+  await expect(apiClient.get('/gateway', undefined, { useCache: false, retry: false })).rejects.toMatchObject({
+    message: 'The server is temporarily unavailable. Please try again shortly.',
+    statusCode: 502,
+  });
+});
