@@ -7,14 +7,18 @@ import { logger } from '../../utils/logger';
  * just before pausing would otherwise never be saved. Every pause path (in-app,
  * lock screen, sleep timer) ends in this state, so it is the one place to save.
  */
-export const saveResumePositionOnPause = () =>
+export const saveResumePositionOnPause = (
+  saveSession: (trackId: string, position: number) => void,
+) =>
   TrackPlayer.addEventListener(Event.PlaybackState, ({ state }) => {
     if (state !== State.Paused) return;
     void (async () => {
       try {
         const track = await TrackPlayer.getActiveTrack();
         const { position } = await TrackPlayer.getProgress();
-        if (track && position > 0) await historyService.updateProgress(String(track.id), position);
+        if (!track || position <= 0) return;
+        saveSession(String(track.id), position);
+        await historyService.updateProgress(String(track.id), position);
       } catch (error) {
         logger.warn('Could not save the paused position', error);
       }
