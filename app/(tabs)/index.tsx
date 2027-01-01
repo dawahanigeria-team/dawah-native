@@ -6,7 +6,6 @@ import { useObserve } from "expo-observe";
 import { useGuardedPush } from "../../src/navigation/useGuardedPush";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  InteractionManager,
   Platform,
   ScrollView,
   StyleSheet,
@@ -223,11 +222,11 @@ function HomeScreen() {
   );
 
   useEffect(() => {
-    const task = InteractionManager.runAfterInteractions(() => {
+    const task = requestIdleCallback(() => {
       const lectures = (popularLectures as SearchLecture[]) || [];
       setPopularEpisodes(buildPopularEpisodes(lectures));
     });
-    return () => task.cancel?.();
+    return () => cancelIdleCallback(task);
   }, [popularLectures, buildPopularEpisodes]);
 
 

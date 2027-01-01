@@ -683,7 +683,7 @@ function SearchScreen() {
             </View>
           ) : !hasVisibleResults ? (
             <View style={tw`px-5`}>{renderEmptyState()}</View>
-          ) : null
+          ) : undefined
         }
         ListFooterComponent={
           hasVisibleResults ? (
@@ -722,7 +722,7 @@ function SearchScreen() {
                 </View>
               )}
             </View>
-          ) : null
+          ) : undefined
         }
         onEndReachedThreshold={0.5}
         onEndReached={() => {

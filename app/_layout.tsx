@@ -6,7 +6,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Newsreader_500Medium } from "@expo-google-fonts/newsreader/500Medium";
 import { useFonts } from "expo-font";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { InteractionManager, Linking, View } from "react-native";
+import { Linking, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { useTheme } from "../src/hooks/useTheme";
@@ -202,7 +202,7 @@ function RootLayout() {
         // in parallel instead of creating a startup waterfall. Home owns its
         // own cached requests, so the old eager API warmup only duplicated
         // network traffic and has intentionally been removed.
-        const task = InteractionManager.runAfterInteractions(() => {
+        const task = requestIdleCallback(() => {
           void Promise.allSettled([
             fetchFavorites(),
             downloadsService.ensureInitialized(),
@@ -217,7 +217,7 @@ function RootLayout() {
           });
         });
 
-        if (!isMounted) task.cancel?.();
+        if (!isMounted) cancelIdleCallback(task);
       } catch (error) {
         if (!isMounted) return;
         console.error("Failed to initialize app:", error);

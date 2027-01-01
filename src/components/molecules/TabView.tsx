@@ -9,6 +9,7 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
+  type ScrollViewInstance,
   StyleProp,
   ViewStyle,
 } from 'react-native';
@@ -45,7 +46,7 @@ export const TabView: React.FC<TabViewProps> = ({
   // The bottom border was likewise a hardcoded gray-800, which read as a hard
   // black rule under the tabs in light mode.
   const colors = useThemeColors();
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
   const [tabLayouts, setTabLayouts] = useState<{ [key: string]: { x: number; width: number } }>({});
   const indicatorPosition = useSharedValue(0);
   const indicatorWidth = useSharedValue(0);

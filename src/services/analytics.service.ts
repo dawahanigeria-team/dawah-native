@@ -68,7 +68,7 @@ const capture = (event: AnalyticsEvent, properties: Properties = {}) => {
 };
 
 const trackAppSession = () => {
-  let appState: AppStateStatus = AppState.currentState;
+  let appState = (AppState.currentState ?? "unknown") as AppStateStatus;
   let activeStartedAt = appState === "active" ? Date.now() : null;
 
   const finishActivePeriod = () => {
