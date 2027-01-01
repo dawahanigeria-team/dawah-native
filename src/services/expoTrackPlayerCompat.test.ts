@@ -369,6 +369,20 @@ describe('mid-stream source failures', () => {
     expect(player.replace).not.toHaveBeenCalled()
     expect(await TrackPlayer.getPlaybackState()).toEqual({ state: State.Paused })
   })
+
+  test('do not jump back to the old position after the listener stopped the track', async () => {
+    const player = await startStreaming(180)
+    await TrackPlayer.stop()
+    player.play.mockImplementationOnce(() => undefined)
+    await TrackPlayer.play()
+    player.seekTo.mockClear()
+
+    player.emitStatus({ error: 'Source error', isLoaded: false })
+    await jest.advanceTimersByTimeAsync(2000)
+
+    expect(player.seekTo).not.toHaveBeenCalledWith(180)
+    expect(await TrackPlayer.getPlaybackState()).toEqual({ state: State.Playing })
+  })
 })
 
 describe('source failures before any audio plays', () => {

@@ -458,6 +458,8 @@ const handleTrackFinished = async (): Promise<void> => {
 
   if (repeatMode === RepeatMode.Track) {
     const currentPlayer = ensurePlayer()
+    resumePosition = 0
+    sourceRecoveryPosition = 0
     await currentPlayer.seekTo(0)
     currentPlayer.play()
     setPlaybackState(State.Playing)
@@ -621,6 +623,8 @@ const TrackPlayer = {
     const currentPlayer = ensurePlayer()
     resetSourceRecovery()
     shouldResumeWhenLoaded = false
+    resumePosition = 0
+    sourceRecoveryPosition = 0
     currentPlayer.pause()
     await currentPlayer.seekTo(0)
     setProgress({
