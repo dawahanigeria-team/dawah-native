@@ -578,6 +578,7 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
 
   const handlePlaybackActiveTrackChanged = useCallback((event: {
     index?: number
+    position?: number
     track?: { id?: string | number }
   }) => {
     // "Stop at the end of this lecture" resolves here, because a track change
@@ -604,7 +605,7 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
       currentQueueIndex: queueIndex,
       currentEpisode: nextEpisode,
       duration: nextEpisode.durationSec,
-      progress: 0,
+      progress: event.position ?? 0,
     }
     playerStore.set(nextState)
     persistQueueSnapshot(nextState)

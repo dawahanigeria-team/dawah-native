@@ -14,5 +14,5 @@ test('startup queue restoration yields to a newer listener selection', () => {
   expect(providerSource).toContain('const restoreRequestId = getPlaybackRequestId()')
   expect(providerSource).toContain('stopSupersededRestoration()')
   expect(storeSource).toContain('const requestId = beginPlaybackRequest()')
-  expect(storeSource).toContain('waitForPlaybackReady(PLAYBACK_START_TIMEOUT_MS, requestId)')
+  expect(storeSource).toContain('waitForPlaybackReady(PLAYBACK_START_TIMEOUT_MS, requestId, startAt)')
 })

@@ -228,10 +228,10 @@ test('playEpisode seeks to the saved position before playback starts', async () 
 
   await usePlayerActions().playEpisode(episode, { startAt: 1200 })
 
-  const seek = (TrackPlayer.seekTo as jest.Mock).mock.invocationCallOrder[0]
+  const skip = (TrackPlayer.skip as jest.Mock).mock.invocationCallOrder[0]
   const play = (TrackPlayer.play as jest.Mock).mock.invocationCallOrder[0]
-  expect(TrackPlayer.seekTo).toHaveBeenCalledWith(1200)
-  expect(seek).toBeLessThan(play)
+  expect(TrackPlayer.skip).toHaveBeenCalledWith(0, 1200)
+  expect(skip).toBeLessThan(play)
   expect(mockAddToHistory).toHaveBeenCalledWith(episode, 1200)
 })
 
@@ -288,8 +288,7 @@ test('activates and seeks a restored queue only when the user resumes it', async
 
   await usePlayerActions().togglePlayPause()
 
-  expect(TrackPlayer.skip).toHaveBeenCalledWith(0)
-  expect(TrackPlayer.seekTo).toHaveBeenCalledWith(42)
+  expect(TrackPlayer.skip).toHaveBeenCalledWith(0, 42)
   expect(TrackPlayer.play).toHaveBeenCalledTimes(1)
 })
 
@@ -529,8 +528,7 @@ test('play after a failure resumes the lecture where it stopped and keeps the qu
 
   await usePlayerActions().togglePlayPause()
 
-  expect(TrackPlayer.skip).toHaveBeenCalledWith(1)
-  expect(TrackPlayer.seekTo).toHaveBeenCalledWith(754)
+  expect(TrackPlayer.skip).toHaveBeenCalledWith(1, 754)
   const state = playerStore.get()
   expect(state.queue.map((item) => item.id)).toEqual(['q-1', 'q-2', 'q-3'])
   expect(state.originalQueue.map((item) => item.id)).toEqual(['q-3', 'q-1', 'q-2'])
@@ -794,7 +792,7 @@ test('rebuilds the player queue when it was released while the store kept its in
   expect(rebuilt).toHaveLength(115)
   expect(rebuilt[77].id).toBe('21785')
 
-  expect(TrackPlayer.skip).toHaveBeenCalledWith(77)
+  expect(TrackPlayer.skip).toHaveBeenCalledWith(77, 12)
   expect(TrackPlayer.play).toHaveBeenCalledTimes(1)
 })
 
@@ -836,6 +834,6 @@ test.each(['playEpisode', 'togglePlayPause'] as const)('%s reloads the same epis
   else await actions.togglePlayPause()
   expect(TrackPlayer.reset).toHaveBeenCalledTimes(1)
   expect(TrackPlayer.add).toHaveBeenCalledTimes(1)
-  expect(TrackPlayer.skip).toHaveBeenCalledWith(0)
+  expect(TrackPlayer.skip).toHaveBeenCalledWith(0, 0)
   expect(playerStore.get()).toMatchObject({ isPlaying: true, isLoading: false, errorMessage: null })
 })

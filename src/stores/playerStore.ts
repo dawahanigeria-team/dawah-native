@@ -201,7 +201,7 @@ const assertRemotePlaybackSourceAvailable = async (uri: string): Promise<void> =
   }
 };
 
-const waitForPlaybackReady = async (timeoutMs: number, requestId?: number) => {
+const waitForPlaybackReady = async (timeoutMs: number, requestId?: number, startAt = 0) => {
   const start = Date.now();
   let lastRecoveryAttemptAt = start;
   let recoveryAttempts = 0;
@@ -218,7 +218,7 @@ const waitForPlaybackReady = async (timeoutMs: number, requestId?: number) => {
       typeof playbackState === 'object' && playbackState !== null && 'state' in playbackState
         ? playbackState.state
         : playbackState;
-    const hasStarted = Number.isFinite(progress.position) && progress.position > 0;
+    const hasStarted = Number.isFinite(progress.position) && progress.position > startAt;
     if (state === State.Playing || hasStarted) {
       return;
     }
@@ -412,16 +412,13 @@ const playEpisode = async (episode: Episode, options: { startAt?: number } = {})
       await TrackPlayer.reset();
       await TrackPlayer.add(tracks, { activate: false });
       await TrackPlayer.setPlaylistKey(buildPlaylistKey(queue));
-      await TrackPlayer.skip(0);
-      if (startAt > 0) {
-        await TrackPlayer.seekTo(startAt);
-      }
+      await TrackPlayer.skip(0, startAt);
 
       if (requestId !== currentPlayRequestId) return;
 
       logger.debug('▶️ PlayerStore: Starting playback...');
       await TrackPlayer.play();
-      await waitForPlaybackReady(PLAYBACK_START_TIMEOUT_MS, requestId);
+      await waitForPlaybackReady(PLAYBACK_START_TIMEOUT_MS, requestId, startAt);
 
       if (requestId !== currentPlayRequestId) return;
 
@@ -735,13 +732,10 @@ const playQueue = async (
     if (requestId !== currentPlayRequestId) return;
     await TrackPlayer.setPlaylistKey(buildPlaylistKey(filteredQueue));
     if (requestId !== currentPlayRequestId) return;
-    await TrackPlayer.skip(safeFilteredStartIndex);
-    if (startAt > 0) {
-      await TrackPlayer.seekTo(startAt);
-    }
+    await TrackPlayer.skip(safeFilteredStartIndex, startAt);
     if (requestId !== currentPlayRequestId) return;
     await TrackPlayer.play();
-    await waitForPlaybackReady(PLAYBACK_START_TIMEOUT_MS, requestId);
+    await waitForPlaybackReady(PLAYBACK_START_TIMEOUT_MS, requestId, startAt);
     if (requestId !== currentPlayRequestId) return;
 
     const nextState = {
@@ -841,10 +835,7 @@ const togglePlayPause = async () => {
 
       const activeTrackIndex = await TrackPlayer.getActiveTrackIndex();
       if (activeTrackIndex !== currentState.currentQueueIndex) {
-        await TrackPlayer.skip(currentState.currentQueueIndex);
-        if (currentState.progress > 0) {
-          await TrackPlayer.seekTo(currentState.progress);
-        }
+        await TrackPlayer.skip(currentState.currentQueueIndex, currentState.progress);
       }
       await TrackPlayer.play();
       analytics.capture('lecture_played', {
@@ -1184,11 +1175,10 @@ const toggleShuffle = async () => {
       await TrackPlayer.reset();
       await TrackPlayer.add(tracks, { activate: false });
       await TrackPlayer.setPlaylistKey(buildPlaylistKey(newQueue));
-      await TrackPlayer.skip(0);
+      await TrackPlayer.skip(0, currentState.progress);
       if (currentState.isPlaying) {
         await TrackPlayer.play();
       }
-      await TrackPlayer.seekTo(currentState.progress);
       setAndPersistPlayerState(nextState);
       persistQueueSnapshot(nextState);
     } catch (error) {
@@ -1224,11 +1214,10 @@ const toggleShuffle = async () => {
       await TrackPlayer.reset();
       await TrackPlayer.add(tracks, { activate: false });
       await TrackPlayer.setPlaylistKey(buildPlaylistKey(playableQueue));
-      await TrackPlayer.skip(safeNewIndex);
+      await TrackPlayer.skip(safeNewIndex, currentState.progress);
       if (currentState.isPlaying) {
         await TrackPlayer.play();
       }
-      await TrackPlayer.seekTo(currentState.progress);
       setAndPersistPlayerState(nextState);
       persistQueueSnapshot(nextState);
     } catch (error) {
