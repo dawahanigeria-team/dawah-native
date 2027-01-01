@@ -25,6 +25,7 @@ import {
   AlbumTrack,
   parseAlbumTrackDuration,
 } from '../../src/services/api/albums.api';
+import { ApiError } from '../../src/services/api/base.api';
 import {
   addSentryBreadcrumb,
   captureSentryException,
@@ -72,7 +73,11 @@ const AlbumDetailScreen: React.FC = () => {
       setAlbum(response.album);
       setTracks(response.tracks);
     } catch (err: unknown) {
-      setError('Failed to load album. Please try again.');
+      setError(
+        err instanceof ApiError && err.isExpectedRefusal && err.statusCode === 404
+          ? err.message
+          : 'Failed to load album. Please try again.',
+      );
       captureSentryException(err instanceof Error ? err : new Error(String(err)), {
         component: 'AlbumDetailScreen',
         action: 'fetchAlbumData',

@@ -486,11 +486,61 @@ test('playQueue still reports an unexpected failure', async () => {
 
   await usePlayerActions().playQueue(episodes, 0, false)
 
-  expect(mockCaptureSentryException).toHaveBeenCalledWith(
+  // logger.error is what files it; a second direct capture would double the count.
+  expect(mockLoggerError).toHaveBeenCalledTimes(1)
+  expect(mockLoggerError).toHaveBeenCalledWith(
+    'Failed to play queue',
     expect.objectContaining({ message: 'player setup exploded' }),
     expect.objectContaining({ action: 'playQueue' }),
   )
+  expect(mockCaptureSentryException).not.toHaveBeenCalled()
   expect(playerStore.get().errorMessage).toBe('Failed to play audio. Please try again.')
+})
+
+test('playQueue does not file a source failure AudioProvider already reported', async () => {
+  mockGetPlaybackUri.mockImplementation((_id: string, url: string) => url)
+  mockIsDownloaded.mockReturnValue(false)
+  mockGetPlaybackState.mockResolvedValue({ state: 'error' })
+  mockGetProgress.mockResolvedValue({ position: 0, duration: 0, buffered: 0 })
+
+  await usePlayerActions().playQueue([buildEpisode('queue-4')], 0, false)
+
+  expect(mockLoggerError).not.toHaveBeenCalled()
+  expect(mockCaptureSentryException).not.toHaveBeenCalled()
+  expect(playerStore.get().errorMessage).toBe('Failed to play audio. Please try again.')
+})
+
+test('play after a failure resumes the lecture where it stopped and keeps the queue', async () => {
+  const episodes = [buildEpisode('q-1'), buildEpisode('q-2'), buildEpisode('q-3')]
+  mockGetPlaybackUri.mockImplementation((_id: string, url: string) => url)
+  mockIsDownloaded.mockReturnValue(false)
+  mockGetPlaybackState.mockResolvedValue({ state: 'playing' })
+  mockGetProgress.mockResolvedValue({ position: 754, duration: 1800, buffered: 0 })
+  playerStore.set({
+    ...playerStore.get(),
+    queue: episodes,
+    originalQueue: [episodes[2], episodes[0], episodes[1]],
+    isShuffled: true,
+    currentQueueIndex: 1,
+    currentEpisode: episodes[1],
+    progress: 754,
+    errorMessage: 'This audio could not be loaded. Please try again.',
+  })
+
+  await usePlayerActions().togglePlayPause()
+
+  expect(TrackPlayer.skip).toHaveBeenCalledWith(1)
+  expect(TrackPlayer.seekTo).toHaveBeenCalledWith(754)
+  const state = playerStore.get()
+  expect(state.queue.map((item) => item.id)).toEqual(['q-1', 'q-2', 'q-3'])
+  expect(state.originalQueue.map((item) => item.id)).toEqual(['q-3', 'q-1', 'q-2'])
+  expect(state).toMatchObject({
+    currentQueueIndex: 1,
+    isShuffled: true,
+    isPlaying: true,
+    isLoading: false,
+    errorMessage: null,
+  })
 })
 
 test('playEpisode preserves pre-encoded reserved characters in remote audio URL checks', async () => {

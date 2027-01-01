@@ -136,11 +136,17 @@ let lastPlaybackError: string | null = null
 
 // A stream that dies minutes in is almost always the network dropping, not a
 // broken file. Reload and seek back before telling the listener it failed.
-const SOURCE_RECOVERY_DELAYS_MS = [2000, 5000, 10000]
+const SOURCE_RECOVERY_DELAYS_MS = [2000, 5000, 10000, 20000, 30000]
+// A source that never started may really be broken, so give up on it sooner.
+const SOURCE_START_RECOVERY_DELAYS_MS = [1000, 3000]
 let sourceRecoveryAttempts = 0
 let sourceRecoveryTimer: ReturnType<typeof setTimeout> | null = null
 let sourceRecoveryPosition = 0
 let sourceRecoveryToken = 0
+let hasActiveTrackPlayed = false
+// Native status reports position 0 while a source is loading or has failed,
+// so the place to return to is tracked separately from `progress`.
+let resumePosition = 0
 
 const cancelSourceRecovery = () => {
   if (sourceRecoveryTimer) clearTimeout(sourceRecoveryTimer)
@@ -271,8 +277,10 @@ const ensurePlayer = (): AudioPlayer => {
     if (audioStatus.playing || audioStatus.didJustFinish) {
       shouldResumeWhenLoaded = false
     }
-    if (audioStatus.playing && audioStatus.currentTime > sourceRecoveryPosition) {
-      sourceRecoveryAttempts = 0
+    if (audioStatus.playing && audioStatus.currentTime > 0) {
+      hasActiveTrackPlayed = true
+      resumePosition = audioStatus.currentTime
+      if (audioStatus.currentTime > sourceRecoveryPosition) sourceRecoveryAttempts = 0
     }
 
     setProgress({
@@ -350,12 +358,15 @@ const setLockScreenState = (active: boolean, track?: Track) => {
 }
 
 const tryScheduleSourceRecovery = (): boolean => {
-  const wasStreaming = state === State.Playing || state === State.Buffering
-  if (!wasStreaming || progress.position <= 0 || activeTrackIndex < 0) return false
-  if (sourceRecoveryAttempts >= SOURCE_RECOVERY_DELAYS_MS.length) return false
+  const wantsPlayback =
+    shouldResumeWhenLoaded || state === State.Playing || state === State.Buffering
+  const url = getActiveTrack()?.url
+  if (!wantsPlayback || typeof url !== 'string' || !/^https?:/i.test(url.trim())) return false
+  const delays = hasActiveTrackPlayed ? SOURCE_RECOVERY_DELAYS_MS : SOURCE_START_RECOVERY_DELAYS_MS
+  if (sourceRecoveryAttempts >= delays.length) return false
 
   const index = activeTrackIndex
-  const position = progress.position
+  const position = resumePosition
   sourceRecoveryPosition = position
   const token = ++sourceRecoveryToken
   setPlaybackState(State.Buffering)
@@ -364,7 +375,7 @@ const tryScheduleSourceRecovery = (): boolean => {
     void reloadAt(index, position, token).catch(() => {
       // The next status update reports the failure or schedules another try.
     })
-  }, SOURCE_RECOVERY_DELAYS_MS[sourceRecoveryAttempts])
+  }, delays[sourceRecoveryAttempts])
   sourceRecoveryAttempts += 1
   return true
 }
@@ -379,8 +390,11 @@ const reloadAt = async (index: number, position: number, token: number): Promise
   lastPlaybackError = null
   await currentPlayer.replace(source)
   if (token !== sourceRecoveryToken || lastPlaybackError) return
-  await currentPlayer.seekTo(position)
-  setProgress({ ...progress, position })
+  if (position > 0) {
+    await currentPlayer.seekTo(position)
+    if (token !== sourceRecoveryToken) return
+    setProgress({ ...progress, position })
+  }
   shouldResumeWhenLoaded = true
   currentPlayer.play()
 }
@@ -405,6 +419,10 @@ const activateTrack = async (index: number, autoPlay: boolean): Promise<void> =>
 
   lastPlaybackError = null
   resetSourceRecovery()
+  shouldResumeWhenLoaded = false
+  hasActiveTrackPlayed = false
+  resumePosition = 0
+  sourceRecoveryPosition = 0
   setPlaybackState(State.Loading)
   await currentPlayer.replace(source)
   activeTrackIndex = index
@@ -440,6 +458,8 @@ const handleTrackFinished = async (): Promise<void> => {
 
   if (repeatMode === RepeatMode.Track) {
     const currentPlayer = ensurePlayer()
+    resumePosition = 0
+    sourceRecoveryPosition = 0
     await currentPlayer.seekTo(0)
     currentPlayer.play()
     setPlaybackState(State.Playing)
@@ -603,6 +623,8 @@ const TrackPlayer = {
     const currentPlayer = ensurePlayer()
     resetSourceRecovery()
     shouldResumeWhenLoaded = false
+    resumePosition = 0
+    sourceRecoveryPosition = 0
     currentPlayer.pause()
     await currentPlayer.seekTo(0)
     setProgress({
@@ -616,6 +638,7 @@ const TrackPlayer = {
   async seekTo(positionSeconds: number): Promise<void> {
     const currentPlayer = ensurePlayer()
     const safePosition = Math.max(0, positionSeconds)
+    resumePosition = safePosition
     await currentPlayer.seekTo(safePosition)
     setProgress({
       ...progress,

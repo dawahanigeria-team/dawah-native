@@ -93,6 +93,7 @@ export const initializeAuth = async () => {
     apiClient.setOnRefreshFailure(async () => {
       await authApi.logout();
       await apiClient.setAuthToken(null);
+      await userService.clearUserId();
       await clearListeningPreferencesForSignedOutSession();
       resetPremiumState();
       authStore.set({ ...initialState, isLoading: false, isInitialized: true });
@@ -239,6 +240,8 @@ export const useAuthStore = () => {
 
       const user = await authApi.register(credentials);
 
+      await userService.setUserId(user.id);
+
       // Set auth token in apiClient and update store
       await apiClient.setAuthToken(user.token ?? null);
       hydratePremiumFromUser(user);
@@ -274,6 +277,7 @@ export const useAuthStore = () => {
 
       // Clear auth token in apiClient and update store
       await apiClient.setAuthToken(null);
+      await userService.clearUserId();
       resetPremiumState();
       await clearListeningPreferencesForSignedOutSession();
 

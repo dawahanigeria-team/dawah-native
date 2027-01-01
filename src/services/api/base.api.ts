@@ -911,8 +911,12 @@ class ApiClient {
           errorData,
         });
 
+        // A gateway answers with an HTML page or "error code: 522", and this
+        // message is shown to the user.
         const apiError = new ApiError(
-          (errorData && errorData.message) || `HTTP ${response.status}: ${response.statusText}`,
+          isJson || response.status < 500
+            ? (errorData && errorData.message) || `HTTP ${response.status}: ${response.statusText}`
+            : 'The server is temporarily unavailable. Please try again shortly.',
           response.status,
           errorData,
         );
