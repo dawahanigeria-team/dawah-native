@@ -838,14 +838,22 @@ export const usePlaybackState = (): PlaybackState => {
 export const useProgress = (intervalMs: number = 500, enabled: boolean = true): Progress => {
   const [currentProgress, setCurrentProgress] = useState<Progress>(progress)
 
+  // Listens even when disabled: a resumed track's position is announced just
+  // before the track itself, and only polling needs an active track.
+  useEffect(() => {
+    const subscription = addEventListener(Event.PlaybackProgressUpdated, (payload) => {
+      setCurrentProgress(payload as Progress)
+    })
+    return () => {
+      subscription.remove()
+    }
+  }, [])
+
   useEffect(() => {
     if (!enabled) {
       return
     }
 
-    const subscription = addEventListener(Event.PlaybackProgressUpdated, (payload) => {
-      setCurrentProgress(payload as Progress)
-    })
     const interval = setInterval(() => {
       void TrackPlayer.getProgress().then((nextProgress) => {
         setCurrentProgress(nextProgress)
@@ -855,7 +863,6 @@ export const useProgress = (intervalMs: number = 500, enabled: boolean = true): 
     }, intervalMs)
 
     return () => {
-      subscription.remove()
       clearInterval(interval)
     }
   }, [enabled, intervalMs])
