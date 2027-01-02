@@ -1,20 +1,32 @@
-import { apiClient } from './base.api'
-import { registerPushToken } from './notifications.api'
+import type * as NotificationsApi from './notifications.api'
+
+const mockPost = jest.fn().mockResolvedValue({ success: true })
 
 jest.mock('./base.api', () => ({
-  apiClient: { post: jest.fn().mockResolvedValue({ success: true }) },
+  apiClient: { post: (...args: unknown[]) => mockPost(...args) },
 }))
 
-test('a phone registers for notifications when the bundle was built without env vars', async () => {
-  expect(process.env.EXPO_PUBLIC_PUSH_REGISTER_URL).toBeUndefined()
+const original = process.env.EXPO_PUBLIC_PUSH_REGISTER_URL
 
-  await registerPushToken({
+afterEach(() => {
+  if (original === undefined) delete process.env.EXPO_PUBLIC_PUSH_REGISTER_URL
+  else process.env.EXPO_PUBLIC_PUSH_REGISTER_URL = original
+})
+
+test('a phone registers for notifications when the bundle was built without env vars', async () => {
+  delete process.env.EXPO_PUBLIC_PUSH_REGISTER_URL
+  let api!: typeof NotificationsApi
+  jest.isolateModules(() => {
+    api = require('./notifications.api')
+  })
+
+  await api.registerPushToken({
     userId: '1',
     expoPushToken: 'ExponentPushToken[test]',
     platform: 'android',
-  } as Parameters<typeof registerPushToken>[0])
+  } as Parameters<typeof api.registerPushToken>[0])
 
-  expect(apiClient.post).toHaveBeenCalledWith(
+  expect(mockPost).toHaveBeenCalledWith(
     'https://api.dawahnigeria.com/api/register_push_token.php',
     expect.objectContaining({ expoPushToken: 'ExponentPushToken[test]' }),
     expect.anything(),
