@@ -23,7 +23,10 @@ export const ENV: EnvConfig = {
   // Whether /dnimages/medium/ derivatives have been generated on the media
   // server. Defaults to false: see imageUrl.ts for why requesting a variant
   // before it exists is worse than serving an oversized one.
-  PUSH_NOTIFICATIONS_REGISTER_URL: process.env.EXPO_PUBLIC_PUSH_REGISTER_URL || '',
+  // OTA updates do not load the env in eas.json, so this needs a real fallback.
+  PUSH_NOTIFICATIONS_REGISTER_URL:
+    process.env.EXPO_PUBLIC_PUSH_REGISTER_URL ||
+    'https://api.dawahnigeria.com/api/register_push_token.php',
   // Fallbacks, not just defaults. EXPO_PUBLIC_* values are inlined into the JS
   // bundle when it is built, so an OTA published without the environment
   // loaded ships an empty string here — and ensureGoogleSigninConfigured then
