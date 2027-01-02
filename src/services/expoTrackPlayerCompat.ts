@@ -100,6 +100,7 @@ type Track = {
 
 type ActiveTrackChangedEvent = {
   index: number
+  position: number
   track?: Track
 }
 
@@ -177,6 +178,10 @@ const setProgress = (nextProgress: Progress) => {
   progress = nextProgress
   emit(Event.PlaybackProgressUpdated, nextProgress)
 }
+
+// The native player reports 0 until a loading track has started.
+const positionFrom = (currentTime: number): number =>
+  currentTime > 0 ? currentTime : activeTrackIndex >= 0 ? resumePosition : 0
 
 const mapAudioStatusToState = (audioStatus: AudioStatus): PlaybackState['state'] => {
   if (audioStatus.error) return State.Error
@@ -284,7 +289,7 @@ const ensurePlayer = (): AudioPlayer => {
     }
 
     setProgress({
-      position: Number.isFinite(audioStatus.currentTime) ? audioStatus.currentTime : 0,
+      position: positionFrom(audioStatus.currentTime),
       duration: Number.isFinite(audioStatus.duration) ? audioStatus.duration : 0,
       buffered: Number.isFinite(audioStatus.currentTime) ? audioStatus.currentTime : 0,
     })
@@ -399,7 +404,7 @@ const reloadAt = async (index: number, position: number, token: number): Promise
   currentPlayer.play()
 }
 
-const activateTrack = async (index: number, autoPlay: boolean): Promise<void> => {
+const activateTrack = async (index: number, autoPlay: boolean, startAt = 0): Promise<void> => {
   if (index < 0 || index >= queue.length) {
     const error = new Error(`Track index ${index} is out of bounds`)
     setPlaybackState(State.Error)
@@ -421,18 +426,20 @@ const activateTrack = async (index: number, autoPlay: boolean): Promise<void> =>
   resetSourceRecovery()
   shouldResumeWhenLoaded = false
   hasActiveTrackPlayed = false
-  resumePosition = 0
+  resumePosition = startAt
   sourceRecoveryPosition = 0
   setPlaybackState(State.Loading)
   await currentPlayer.replace(source)
   activeTrackIndex = index
+  if (startAt > 0) await currentPlayer.seekTo(startAt)
   setProgress({
-    position: 0,
+    position: startAt,
     duration: Number.isFinite(track.duration) ? (track.duration as number) : currentPlayer.duration,
     buffered: 0,
   })
   emit(Event.PlaybackActiveTrackChanged, {
     index,
+    position: startAt,
     track,
   } satisfies ActiveTrackChangedEvent)
 
@@ -592,10 +599,10 @@ const TrackPlayer = {
     }
   },
 
-  async skip(index: number): Promise<void> {
+  async skip(index: number, startAt = 0): Promise<void> {
     const shouldAutoPlay =
       state === State.Playing || state === State.Buffering || state === State.Loading
-    await activateTrack(index, shouldAutoPlay)
+    await activateTrack(index, shouldAutoPlay, startAt)
   },
 
   async play(): Promise<void> {
@@ -658,13 +665,13 @@ const TrackPlayer = {
 
   async getPosition(): Promise<number> {
     const currentPlayer = ensurePlayer()
-    return Number.isFinite(currentPlayer.currentTime) ? currentPlayer.currentTime : progress.position
+    return Number.isFinite(currentPlayer.currentTime) ? positionFrom(currentPlayer.currentTime) : progress.position
   },
 
   async getProgress(): Promise<Progress> {
     const currentPlayer = ensurePlayer()
     return {
-      position: Number.isFinite(currentPlayer.currentTime) ? currentPlayer.currentTime : progress.position,
+      position: Number.isFinite(currentPlayer.currentTime) ? positionFrom(currentPlayer.currentTime) : progress.position,
       duration: Number.isFinite(currentPlayer.duration) ? currentPlayer.duration : progress.duration,
       buffered: progress.buffered,
     }
@@ -831,14 +838,22 @@ export const usePlaybackState = (): PlaybackState => {
 export const useProgress = (intervalMs: number = 500, enabled: boolean = true): Progress => {
   const [currentProgress, setCurrentProgress] = useState<Progress>(progress)
 
+  // Listens even when disabled: a resumed track's position is announced just
+  // before the track itself, and only polling needs an active track.
+  useEffect(() => {
+    const subscription = addEventListener(Event.PlaybackProgressUpdated, (payload) => {
+      setCurrentProgress(payload as Progress)
+    })
+    return () => {
+      subscription.remove()
+    }
+  }, [])
+
   useEffect(() => {
     if (!enabled) {
       return
     }
 
-    const subscription = addEventListener(Event.PlaybackProgressUpdated, (payload) => {
-      setCurrentProgress(payload as Progress)
-    })
     const interval = setInterval(() => {
       void TrackPlayer.getProgress().then((nextProgress) => {
         setCurrentProgress(nextProgress)
@@ -848,7 +863,6 @@ export const useProgress = (intervalMs: number = 500, enabled: boolean = true): 
     }, intervalMs)
 
     return () => {
-      subscription.remove()
       clearInterval(interval)
     }
   }, [enabled, intervalMs])

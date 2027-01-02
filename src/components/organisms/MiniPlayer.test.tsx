@@ -12,7 +12,6 @@ jest.mock('../../stores/playerStore', () => ({
   resolveEpisodeArtistName: () => 'Scholar',
   usePlayerActions: () => ({ togglePlayPause: jest.fn(), closePlayer: jest.fn(), setProgress: jest.fn() }),
 }));
-jest.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: jest.requireActual('react-native').View }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 
 const episode = (id: string, coverUrl: string): Episode => ({

@@ -1,6 +1,7 @@
 import { shouldWriteProgress } from './progressThrottle';
 
 const base = {
+  isLoaded: true,
   currentTime: 10.25,
   storedProgress: 10,
   nowMs: 100_250,
@@ -47,4 +48,10 @@ test('a track change writes immediately', () => {
 
 test('position 0 writes immediately', () => {
   expect(shouldWriteProgress({ ...base, currentTime: 0 })).toBe(true);
+});
+
+test('an empty player does not overwrite the position restored at launch', () => {
+  expect(
+    shouldWriteProgress({ ...base, isLoaded: false, currentTime: 0, storedProgress: 201, lastWriteEpisodeId: null }),
+  ).toBe(false);
 });

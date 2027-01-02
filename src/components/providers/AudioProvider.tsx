@@ -365,9 +365,10 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
         if (!currentState.currentEpisode) return
 
         try {
-          const [progress, playbackState] = await Promise.all([
+          const [progress, playbackState, activeTrackIndex] = await Promise.all([
             TrackPlayer.getProgress(),
             TrackPlayer.getPlaybackState(),
+            TrackPlayer.getActiveTrackIndex(),
           ])
 
           const rawState =
@@ -377,8 +378,9 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
 
           const nextStateSnapshot = {
             ...currentState,
+            // A restored lecture is not in the player until it is resumed.
             progress:
-              Number.isFinite(progress.position) && progress.position >= 0
+              activeTrackIndex !== null && Number.isFinite(progress.position) && progress.position >= 0
                 ? progress.position
                 : currentState.progress,
             duration:
@@ -442,6 +444,7 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
         shouldUpdateProgress &&
         status.currentTime !== currentState.progress &&
         shouldWriteProgress({
+          isLoaded: status.isLoaded,
           currentTime: status.currentTime,
           storedProgress: currentState.progress,
           nowMs,
@@ -575,6 +578,7 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
 
   const handlePlaybackActiveTrackChanged = useCallback((event: {
     index?: number
+    position?: number
     track?: { id?: string | number }
   }) => {
     // "Stop at the end of this lecture" resolves here, because a track change
@@ -601,7 +605,7 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
       currentQueueIndex: queueIndex,
       currentEpisode: nextEpisode,
       duration: nextEpisode.durationSec,
-      progress: 0,
+      progress: event.position ?? 0,
     }
     playerStore.set(nextState)
     persistQueueSnapshot(nextState)
@@ -622,7 +626,13 @@ export const AudioProvider: React.FC<AudioProviderProps> = ({ children }) => {
   useTrackPlayerEvents(progressEvents, handleProgressForSleepTimer)
 
   useEffect(() => {
-    const subscription = saveResumePositionOnPause()
+    const subscription = saveResumePositionOnPause((trackId, position) => {
+      const state = playerStore.get()
+      if (String(state.currentEpisode?.id) !== trackId) return
+      const nextState = { ...state, progress: position }
+      playerStore.set(nextState)
+      persistQueueSnapshot(nextState)
+    })
     return () => subscription.remove()
   }, [])
 

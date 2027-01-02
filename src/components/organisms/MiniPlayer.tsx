@@ -12,7 +12,6 @@ import {
   View,
   ViewStyle,
 } from "react-native";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../../hooks/useTheme";
 import { playerStore, resolveEpisodeArtistName, usePlayerActions } from "../../stores/playerStore";
@@ -230,7 +229,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = memo(
     );
 
     return (
-      <GestureHandlerRootView
+      <View
         pointerEvents="box-none"
         style={[
           styles.container,
@@ -255,7 +254,7 @@ export const MiniPlayer: React.FC<MiniPlayerProps> = memo(
         >
           {renderMiniPlayer()}
         </View>
-      </GestureHandlerRootView>
+      </View>
     );
   }
 );

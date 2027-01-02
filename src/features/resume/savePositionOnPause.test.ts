@@ -61,18 +61,20 @@ const emitState = async (state: string) => {
 };
 
 test('a seek made just before pausing is what Resume returns to', async () => {
-  const subscription = saveResumePositionOnPause();
+  const saveSession = jest.fn();
+  const subscription = saveResumePositionOnPause(saveSession);
   await historyService.recordPosition(lecture, 100);
 
   listenerAt(1300);
   await emitState(State.Paused);
 
   expect(await historyService.getProgress('42')).toBe(1300);
+  expect(saveSession).toHaveBeenCalledWith('42', 1300);
   subscription.remove();
 });
 
 test('buffering mid-lecture is not treated as a pause', async () => {
-  const subscription = saveResumePositionOnPause();
+  const subscription = saveResumePositionOnPause(jest.fn());
   listenerAt(1300);
   await emitState(State.Paused);
 
